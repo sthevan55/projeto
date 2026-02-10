@@ -1,5 +1,6 @@
 from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
+from flask_sqlalchemy import SQLAlchemy
 import uuid
 import pandas as pd
 import datetime
@@ -9,30 +10,55 @@ from io import BytesIO
 
 app = Flask(__name__)
 CORS(app)
+app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL')
+if app.config['SQLALCHEMY_DATABASE_URI'] and app.config['SQLALCHEMY_DATABASE_URI'].startswith('postgres://'):
+    app.config['SQLALCHEMY_DATABASE_URI'] = app.config['SQLALCHEMY_DATABASE_URI'].replace('postgres://', 'postgresql://', 1)
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+db = SQLAlchemy(app)
 
-# --- ARQUIVO DE BANCO DE DADOS ---
-DB_FILE = 'database.json'
+class Financa(db.Model):
+    id = db.Column(db.String(36), primary_key=True)
+    data = db.Column(db.String(20))
+    vencimento = db.Column(db.String(20))
+    descricao = db.Column(db.String(255))
+    tipo = db.Column(db.String(20))
+    valor = db.Column(db.Float)
+    status = db.Column(db.String(20))
 
-# --- FUNÇÕES PARA CARREGAR/SALVAR DADOS ---
-def load_db():
-    if os.path.exists(DB_FILE):
-        with open(DB_FILE, 'r') as f:
-            return json.load(f)
-    return {'estoque': [], 'financas': []}
+class Produto(db.Model):
+    id = db.Column(db.String(36), primary_key=True)
+    nome = db.Column(db.String(255))
+    categoria = db.Column(db.String(100))
+    qtd = db.Column(db.Integer)
+    preco = db.Column(db.Float)
+    ordem = db.Column(db.Integer, default=0)
 
-def save_db(data):
-    with open(DB_FILE, 'w') as f:
-        json.dump(data, f, indent=4)
+with app.app_context():
+    db.create_all()
 
-# --- CARREGA DADOS AO INICIAR ---
-db = load_db()
-estoque = db['estoque']
-financas = db['financas']
+def to_dict_financa(f):
+    return {
+        'id': f.id,
+        'data': f.data,
+        'vencimento': f.vencimento,
+        'descricao': f.descricao,
+        'tipo': f.tipo,
+        'valor': f.valor,
+        'status': f.status
+    }
 
-# --- HELPER: CALCULAR SALDO ---
+def to_dict_produto(p):
+    return {
+        'id': p.id,
+        'nome': p.nome,
+        'categoria': p.categoria,
+        'qtd': p.qtd,
+        'preco': p.preco
+    }
+
 def calcular_financeiro():
-    entradas = sum(t['valor'] for t in financas if t['tipo'] == 'entrada' and t.get('status') == 'pago')
-    saidas = sum(t['valor'] for t in financas if t['tipo'] == 'saida' and t.get('status') == 'pago')
+    entradas = db.session.query(db.func.sum(Financa.valor)).filter(Financa.tipo == 'entrada', Financa.status == 'pago').scalar() or 0
+    saidas = db.session.query(db.func.sum(Financa.valor)).filter(Financa.tipo == 'saida', Financa.status == 'pago').scalar() or 0
     return entradas, saidas, entradas - saidas
 
 # --- LOGIN ---
@@ -50,90 +76,107 @@ def login():
         return jsonify({'auth': True, 'user': usuarios[user]}), 200
     return jsonify({'auth': False, 'msg': 'Login inválido'}), 401
 
-# --- ROTAS FINANCEIRO ---
 @app.route('/api/financas', methods=['GET'])
 def get_financas():
     _, _, saldo = calcular_financeiro()
-    return jsonify({'saldo': saldo, 'transacoes': financas})
+    fs = Financa.query.all()
+    return jsonify({'saldo': saldo, 'transacoes': [to_dict_financa(f) for f in fs]})
 
 @app.route('/api/financas', methods=['POST'])
 def add_financa():
     data = request.json
     hoje = datetime.date.today().strftime("%d/%m/%Y")
-    nova_transacao = {
-        'id': str(uuid.uuid4()),
-        'data': hoje,
-        'vencimento': data.get('vencimento', hoje),
-        'descricao': data.get('descricao'),
-        'tipo': data.get('tipo'),
-        'valor': float(data.get('valor')),
-        'status': data.get('status', 'pago')
-    }
-    financas.append(nova_transacao)
-    save_db({'estoque': estoque, 'financas': financas}) # Salva no arquivo
-    return jsonify(nova_transacao), 201
+    f = Financa(
+        id=str(uuid.uuid4()),
+        data=hoje,
+        vencimento=data.get('vencimento', hoje),
+        descricao=data.get('descricao'),
+        tipo=data.get('tipo'),
+        valor=float(data.get('valor')),
+        status=data.get('status', 'pago')
+    )
+    db.session.add(f)
+    db.session.commit()
+    return jsonify(to_dict_financa(f)), 201
 
 @app.route('/api/financas/<id>', methods=['PUT'])
 def update_financa(id):
     data = request.json
-    for t in financas:
-        if t['id'] == id:
-            t['descricao'] = data.get('descricao', t['descricao'])
-            t['tipo'] = data.get('tipo', t['tipo'])
-            t['valor'] = float(data.get('valor', t['valor']))
-            t['vencimento'] = data.get('vencimento', t.get('vencimento'))
-            t['status'] = data.get('status', t.get('status'))
-            save_db({'estoque': estoque, 'financas': financas}) # Salva
-            return jsonify(t)
-    return jsonify({'erro': '404'}), 404
+    f = Financa.query.get(id)
+    if not f:
+        return jsonify({'erro': '404'}), 404
+    f.descricao = data.get('descricao', f.descricao)
+    f.tipo = data.get('tipo', f.tipo)
+    f.valor = float(data.get('valor', f.valor))
+    f.vencimento = data.get('vencimento', f.vencimento)
+    f.status = data.get('status', f.status)
+    db.session.commit()
+    return jsonify(to_dict_financa(f))
 
 @app.route('/api/financas/<id>', methods=['DELETE'])
 def delete_financa(id):
-    global financas
-    financas = [t for t in financas if t['id'] != id]
-    save_db({'estoque': estoque, 'financas': financas}) # Salva
+    f = Financa.query.get(id)
+    if not f:
+        return jsonify({'erro': '404'}), 404
+    db.session.delete(f)
+    db.session.commit()
     return jsonify({'msg': 'Ok'}), 200
 
-# --- ROTAS ESTOQUE ---
 @app.route('/api/produtos', methods=['GET'])
 def get_produtos():
-    return jsonify({'lista': estoque, 'kpis': {'total_itens': sum(i['qtd'] for i in estoque), 'valor_estoque': sum(i['qtd']*i['preco'] for i in estoque)}})
+    ps = Produto.query.order_by(Produto.ordem.asc()).all()
+    total_itens = sum((p.qtd or 0) for p in ps)
+    valor_estoque = sum((p.qtd or 0) * (p.preco or 0) for p in ps)
+    return jsonify({'lista': [to_dict_produto(p) for p in ps], 'kpis': {'total_itens': total_itens, 'valor_estoque': valor_estoque}})
 
 @app.route('/api/produtos', methods=['POST'])
 def add_produto():
     data = request.json
-    novo = {'id': str(uuid.uuid4()), 'nome': data['nome'], 'categoria': data['categoria'], 'qtd': int(data['qtd']), 'preco': float(data['preco'])}
-    estoque.append(novo)
-    save_db({'estoque': estoque, 'financas': financas}) # Salva
-    return jsonify(novo), 201
+    max_ordem = db.session.query(db.func.max(Produto.ordem)).scalar() or 0
+    p = Produto(
+        id=str(uuid.uuid4()),
+        nome=data['nome'],
+        categoria=data['categoria'],
+        qtd=int(data['qtd']),
+        preco=float(data['preco']),
+        ordem=int(max_ordem) + 1
+    )
+    db.session.add(p)
+    db.session.commit()
+    return jsonify(to_dict_produto(p)), 201
 
 @app.route('/api/produtos/<id>', methods=['PUT'])
 def update_produto(id):
     d = request.json
-    for i in estoque:
-        if i['id'] == id:
-            i.update({'nome': d.get('nome', i['nome']), 'categoria': d.get('categoria', i['categoria']), 'qtd': int(d.get('qtd', i['qtd'])), 'preco': float(d.get('preco', i['preco']))})
-            save_db({'estoque': estoque, 'financas': financas}) # Salva
-            return jsonify(i)
-    return jsonify({'erro':'404'}), 404
+    p = Produto.query.get(id)
+    if not p:
+        return jsonify({'erro':'404'}), 404
+    p.nome = d.get('nome', p.nome)
+    p.categoria = d.get('categoria', p.categoria)
+    p.qtd = int(d.get('qtd', p.qtd or 0))
+    p.preco = float(d.get('preco', p.preco or 0))
+    db.session.commit()
+    return jsonify(to_dict_produto(p))
 
 @app.route('/api/produtos/<id>', methods=['DELETE'])
 def delete_prod(id):
-    global estoque
-    estoque = [i for i in estoque if i['id'] != id]
-    save_db({'estoque': estoque, 'financas': financas}) # Salva
+    p = Produto.query.get(id)
+    if not p:
+        return jsonify({'erro':'404'}), 404
+    db.session.delete(p)
+    db.session.commit()
     return jsonify({'msg':'Ok'}), 200
 
 @app.route('/api/produtos/reordenar', methods=['POST'])
 def reordenar():
-    global estoque
     ids = request.json
-    mapa = {i['id']: i for i in estoque}
-    estoque = [mapa[id] for id in ids if id in mapa] + [i for i in estoque if i['id'] not in ids]
-    save_db({'estoque': estoque, 'financas': financas}) # Salva
+    for ordem, pid in enumerate(ids):
+        p = Produto.query.get(pid)
+        if p:
+            p.ordem = ordem
+    db.session.commit()
     return jsonify({'msg':'Ok'}), 200
 
-# --- DASHBOARD & UPLOAD/EXPORT (SEM MUDANÇAS NA LÓGICA, SÓ SALVA NO UPLOAD) ---
 @app.route('/api/dashboard', methods=['GET'])
 def get_dashboard():
     entradas, saidas, _ = calcular_financeiro()
@@ -144,9 +187,19 @@ def upload_est():
     f = request.files['file']
     df = pd.read_excel(f)
     df.columns = [str(c).lower().strip() for c in df.columns]
+    max_ordem = db.session.query(db.func.max(Produto.ordem)).scalar() or 0
     for _, r in df.iterrows():
-        estoque.append({'id': str(uuid.uuid4()), 'nome': str(r['nome']), 'categoria': str(r['categoria']), 'qtd': int(r['quantidade']), 'preco': float(r['preco'])})
-    save_db({'estoque': estoque, 'financas': financas}) # Salva após importar
+        max_ordem = int(max_ordem) + 1
+        p = Produto(
+            id=str(uuid.uuid4()),
+            nome=str(r['nome']),
+            categoria=str(r['categoria']),
+            qtd=int(r['quantidade']),
+            preco=float(r['preco']),
+            ordem=max_ordem
+        )
+        db.session.add(p)
+    db.session.commit()
     return jsonify({'msg':'Ok'}), 200
 
 @app.route('/api/upload/financas', methods=['POST'])
@@ -156,33 +209,41 @@ def upload_fin():
     df.columns = [str(c).lower().strip() for c in df.columns]
     for _, r in df.iterrows():
         venc = r['vencimento'] if 'vencimento' in df.columns else datetime.date.today().strftime("%d/%m/%Y")
-        if isinstance(venc, pd.Timestamp): venc = venc.strftime("%d/%m/%Y")
+        if isinstance(venc, pd.Timestamp):
+            venc = venc.strftime("%d/%m/%Y")
         stat = str(r['status']).lower() if 'status' in df.columns else 'pago'
-        financas.append({
-            'id': str(uuid.uuid4()), 
-            'data': datetime.date.today().strftime("%d/%m/%Y"), 
-            'vencimento': str(venc),
-            'descricao': str(r['descricao']), 
-            'tipo': 'entrada' if 'ent' in str(r['tipo']).lower() else 'saida', 
-            'valor': float(r['valor']),
-            'status': stat
-        })
-    save_db({'estoque': estoque, 'financas': financas}) # Salva após importar
+        fobj = Financa(
+            id=str(uuid.uuid4()),
+            data=datetime.date.today().strftime("%d/%m/%Y"),
+            vencimento=str(venc),
+            descricao=str(r['descricao']),
+            tipo='entrada' if 'ent' in str(r['tipo']).lower() else 'saida',
+            valor=float(r['valor']),
+            status=stat
+        )
+        db.session.add(fobj)
+    db.session.commit()
     return jsonify({'msg':'Ok'}), 200
 
 @app.route('/api/exportar/financas', methods=['GET'])
 def exp_fin():
-    df = pd.DataFrame(financas) if financas else pd.DataFrame(columns=['A'])
+    fs = Financa.query.all()
+    rows = [to_dict_financa(f) for f in fs]
+    df = pd.DataFrame(rows) if rows else pd.DataFrame(columns=['A'])
     out = BytesIO()
-    with pd.ExcelWriter(out, engine='openpyxl') as w: df.to_excel(w, index=False)
+    with pd.ExcelWriter(out, engine='openpyxl') as w:
+        df.to_excel(w, index=False)
     out.seek(0)
     return send_file(out, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', as_attachment=True, download_name='Financas.xlsx')
 
 @app.route('/api/exportar/estoque', methods=['GET'])
 def exp_est():
-    df = pd.DataFrame(estoque) if estoque else pd.DataFrame(columns=['A'])
+    ps = Produto.query.all()
+    rows = [to_dict_produto(p) for p in ps]
+    df = pd.DataFrame(rows) if rows else pd.DataFrame(columns=['A'])
     out = BytesIO()
-    with pd.ExcelWriter(out, engine='openpyxl') as w: df.to_excel(w, index=False)
+    with pd.ExcelWriter(out, engine='openpyxl') as w:
+        df.to_excel(w, index=False)
     out.seek(0)
     return send_file(out, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', as_attachment=True, download_name='Estoque.xlsx')
 

@@ -92,6 +92,7 @@ import {
   Legend,
 } from 'recharts';
 
+const API_URL = process.env.REACT_APP_API_URL || '';
 // --- TEMA PROFISSIONAL (Enterprise Dark) ---
 const theme = createTheme({
   palette: {
@@ -181,7 +182,7 @@ function LoginScreen({ onLogin }) {
     setError('');
 
     try {
-      const res = await fetch('http://127.0.0.1:5000/api/login', {
+      const res = await fetch(`${API_URL}/api/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ user, password }),
@@ -492,8 +493,8 @@ function App() {
       const t = Date.now();
 
       const [resFin, resEst] = await Promise.all([
-        fetch(`http://127.0.0.1:5000/api/financas?t=${t}`),
-        fetch(`http://127.0.0.1:5000/api/produtos?t=${t}`),
+        fetch(`${API_URL}/api/financas?t=${t}`),
+        fetch(`${API_URL}/api/produtos?t=${t}`),
       ]);
 
       const dFin = await resFin.json();
@@ -577,8 +578,8 @@ function App() {
 
   const totalBarra = dadosBarra.reduce((acc, i) => acc + (Number(i.valor) || 0), 0);
 
-  const handleExportReport = () => window.open('http://127.0.0.1:5000/api/exportar/financas', '_blank');
-  const handleExportInventory = () => window.open('http://127.0.0.1:5000/api/exportar/estoque', '_blank');
+  const handleExportReport = () => window.open(`${API_URL}/api/exportar/financas`, '_blank');
+  const handleExportInventory = () => window.open(`${API_URL}/api/exportar/estoque`, '_blank');
 
   const handleImport = async (e, type) => {
     const file = e.target.files?.[0];
@@ -587,7 +588,7 @@ function App() {
     const fd = new FormData();
     fd.append('file', file);
 
-    await fetch(`http://127.0.0.1:5000/api/upload/${type}`, { method: 'POST', body: fd });
+    await fetch(`${API_URL}/api/upload/${type}`, { method: 'POST', body: fd });
     await carregarDados();
 
     setMsgSucesso('Importado!');
@@ -595,7 +596,7 @@ function App() {
   };
 
   const handleFinanca = async () => {
-    await fetch('http://127.0.0.1:5000/api/financas', {
+    await fetch(`${API_URL}/api/financas`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...formFin, vencimento: formFin.vencimento || hoje }),
@@ -607,12 +608,12 @@ function App() {
 
   const deletarFin = async (id) => {
     if (!window.confirm('Excluir?')) return;
-    await fetch(`http://127.0.0.1:5000/api/financas/${id}`, { method: 'DELETE' });
+    await fetch(`${API_URL}/api/financas/${id}`, { method: 'DELETE' });
     await carregarDados();
   };
 
   const salvarEdicaoFin = async () => {
-    await fetch(`http://127.0.0.1:5000/api/financas/${editItemFin.id}`, {
+    await fetch(`${API_URL}/api/financas/${editItemFin.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(editItemFin),
@@ -626,7 +627,7 @@ function App() {
   const toggleStatusFin = async (item) => {
     const novoStatus = item.status === 'pago' ? 'pendente' : 'pago';
 
-    await fetch(`http://127.0.0.1:5000/api/financas/${item.id}`, {
+    await fetch(`${API_URL}/api/financas/${item.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...item, status: novoStatus }),
@@ -637,7 +638,7 @@ function App() {
   };
 
   const handleProduto = async () => {
-    await fetch('http://127.0.0.1:5000/api/produtos', {
+    await fetch(`${API_URL}/api/produtos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(formProd),
@@ -649,12 +650,12 @@ function App() {
 
   const deletarProd = async (id) => {
     if (!window.confirm('Excluir?')) return;
-    await fetch(`http://127.0.0.1:5000/api/produtos/${id}`, { method: 'DELETE' });
+    await fetch(`${API_URL}/api/produtos/${id}`, { method: 'DELETE' });
     await carregarDados();
   };
 
   const salvarEdicaoProd = async () => {
-    await fetch(`http://127.0.0.1:5000/api/produtos/${editItemProd.id}`, {
+    await fetch(`${API_URL}/api/produtos/${editItemProd.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(editItemProd),
@@ -676,7 +677,7 @@ function App() {
 
     const idsOrdenados = items.map((item) => item.id);
 
-    await fetch('http://127.0.0.1:5000/api/produtos/reordenar', {
+    await fetch(`${API_URL}/api/produtos/reordenar`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(idsOrdenados),
@@ -692,13 +693,13 @@ function App() {
 
     if (qtdVenda <= 0) return;
 
-    await fetch(`http://127.0.0.1:5000/api/produtos/${sellItem.id}`, {
+    await fetch(`${API_URL}/api/produtos/${sellItem.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...sellItem, qtd: Math.max(qtdAtual - qtdVenda, 0) }),
     });
 
-    await fetch('http://127.0.0.1:5000/api/financas', {
+    await fetch(`${API_URL}/api/financas`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1721,4 +1722,3 @@ function App() {
 }
 
 export default App;
-

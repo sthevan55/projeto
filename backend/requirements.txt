@@ -1,0 +1,6 @@
+flask
+flask-cors
+pandas
+openpyxl
+flask-sqlalchemy
+psycopg2-binary
