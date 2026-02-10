@@ -1,0 +1,106 @@
+{
+    "estoque": [
+        {
+            "id": "cfb975ea-1435-44b6-ad2a-61e833b47a31",
+            "nome": "Cimento",
+            "categoria": "Obra",
+            "qtd": 98,
+            "preco": 36.0
+        },
+        {
+            "id": "1eb30e19-372b-44f5-aa8d-a82b3eb03b8b",
+            "nome": "Capacete",
+            "categoria": "EPI",
+            "qtd": 100,
+            "preco": 120.0
+        },
+        {
+            "id": "cd72bb60-f33e-4e8e-9ed3-c8b63efa51de",
+            "nome": "Luva",
+            "categoria": "EPI",
+            "qtd": 50,
+            "preco": 12.0
+        },
+        {
+            "id": "e8f46694-0c55-425f-bfbc-269accdf1e28",
+            "nome": "Mobi",
+            "categoria": "VEICULO",
+            "qtd": 3,
+            "preco": 3000.0
+        }
+    ],
+    "financas": [
+        {
+            "id": "b01323ec-ba27-464c-976d-13a1cc5615ba",
+            "data": "18/01/2026",
+            "vencimento": "18/01/2026",
+            "descricao": "Venda de Cimento",
+            "tipo": "entrada",
+            "valor": 3500.0,
+            "status": "pago"
+        },
+        {
+            "id": "dd6d240d-efa3-4a26-8662-9f4f6c9437af",
+            "data": "18/01/2026",
+            "vencimento": "18/01/2026",
+            "descricao": "Pagamento Luz",
+            "tipo": "saida",
+            "valor": 250.5,
+            "status": "pago"
+        },
+        {
+            "id": "e2635035-0875-48c2-9f77-1b0657ad699d",
+            "data": "18/01/2026",
+            "vencimento": "18/01/2026",
+            "descricao": "Venda Luvas",
+            "tipo": "entrada",
+            "valor": 600.0,
+            "status": "pago"
+        },
+        {
+            "id": "d391a29d-6b2d-4831-93b9-bbf37406369d",
+            "data": "18/01/2026",
+            "vencimento": "18/01/2026",
+            "descricao": "Compra Material Escrit\u00f3rio",
+            "tipo": "saida",
+            "valor": 120.0,
+            "status": "pago"
+        },
+        {
+            "id": "ce8e0483-6260-4aa2-a292-92e382c8f8d1",
+            "data": "18/01/2026",
+            "vencimento": "18/01/2026",
+            "descricao": "Consultoria T\u00e9cnica",
+            "tipo": "entrada",
+            "valor": 1500.0,
+            "status": "pago"
+        },
+        {
+            "id": "6221e228-f4ad-4bf3-9852-f9302fe25ea4",
+            "data": "18/01/2026",
+            "vencimento": "18/01/2026",
+            "descricao": "Manuten\u00e7\u00e3o Ve\u00edculo",
+            "tipo": "saida",
+            "valor": 450.0,
+            "status": "pago"
+        },
+        {
+            "id": "c539808a-061e-4160-8eb8-c923bce10509",
+            "data": "19/01/2026",
+            "vencimento": "19/01/2026",
+            "descricao": "Venda: Cimento",
+            "tipo": "entrada",
+            "valor": 35.5,
+            "status": "pago"
+        },
+        {
+            "id": "70a4fe98-722e-4b8a-94c0-ae99b900163f",
+            "data": "19/01/2026",
+            "vencimento": "19/01/2026",
+            "descricao": "Venda: Cimento",
+            "tipo": "entrada",
+            "valor": 35.5,
+            "status": "pago"
+        }
+    ]
+}
