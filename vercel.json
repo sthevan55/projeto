@@ -7,8 +7,10 @@
       "config": { "buildCommand": "npm run build", "outputDirectory": "build" }
     }
   ],
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index.py" },
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
+  "routes": [
+    { "src": "/api/(.*)", "dest": "api/index.py" },
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "index.html" }
+  ],
+  "cleanUrls": true
 }
